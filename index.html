@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>TapFlow PWA</title>
+
+  <link rel="manifest" href="manifest.json">
+
+  <!-- iOS Add to Home Screen helpers -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="TapFlow">
+
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="512x512" href="icons/icon-512.png">
+
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: #000; /* images are full-bleed; black bars if aspect differs */
+      overscroll-behavior: none;
+      -webkit-touch-callout: none; /* prevent image hold menu */
+      -webkit-user-select: none;
+      user-select: none;
+      touch-action: manipulation; /* hint to reduce delays */
+    }
+    main {
+      height: 100%;
+      display: grid;
+      place-items: center;
+    }
+    img#screen {
+      width: 100%;
+      height: 100%;
+      object-fit: contain; /* or cover if they want full-bleed */
+      display: block;
+      -webkit-user-drag: none;
+      pointer-events: auto; /* full-screen clickable */
+      touch-action: none;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <img id="screen" src="images/homepage.png" alt="screen" draggable="false">
+  </main>
+
+  <script>
+    // Register service worker for offline
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./service-worker.js').catch(console.error);
+      });
+    }
+
+    // Simple state machine
+    const screens = {
+      HOME: 'images/homepage.png',
+      PAGE2: 'images/2ndpage.png',
+      PAGE3: 'images/3rdpage.png',
+      HOLD: 'images/4thholddown.png'
+    };
+
+    let state = 'HOME';
+    const img = document.getElementById('screen');
+
+    function go(next) {
+      state = next;
+      img.src = screens[state];
+    }
+
+    // Advance on click/tap (HOME -> PAGE2 -> PAGE3)
+    function handleClickAdvance() {
+      if (state === 'HOME') {
+        go('PAGE2');
+      } else if (state === 'PAGE2') {
+        go('PAGE3');
+      } else if (state === 'PAGE3') {
+        // Optional: loop back to HOME on click if not holding
+        // go('HOME');
+      }
+    }
+
+    // Hold behavior only on PAGE3:
+    // show HOLD while pressed, revert to PAGE3 on release
+    let holding = false;
+    function onPressStart(ev) {
+      if (state === 'PAGE3') {
+        holding = true;
+        go('HOLD');
+      } else {
+        // Treat press on other pages as a click advance
+        handleClickAdvance();
+      }
+      // prevent long-press menus
+      ev.preventDefault();
+      return false;
+    }
+
+    function onPressEnd(ev) {
+      if (holding && state === 'HOLD') {
+        go('PAGE3');
+      }
+      holding = false;
+      // prevent context menu on long press
+      ev.preventDefault();
+      return false;
+    }
+
+    // Pointer events (modern Safari supports them). Fallback to touch/mouse if needed.
+    const supportsPointer = 'onpointerdown' in window;
+    if (supportsPointer) {
+      img.addEventListener('pointerdown', onPressStart, {passive: false});
+      img.addEventListener('pointerup', onPressEnd, {passive: false});
+      img.addEventListener('pointercancel', onPressEnd, {passive: false});
+      img.addEventListener('click', (e) => { e.preventDefault(); }); // clicks will be handled by pointerdown/up
+    } else {
+      img.addEventListener('touchstart', onPressStart, {passive: false});
+      img.addEventListener('touchend', onPressEnd, {passive: false});
+      img.addEventListener('mousedown', onPressStart, {passive: false});
+      img.addEventListener('mouseup', onPressEnd, {passive: false});
+      img.addEventListener('click', (e) => { e.preventDefault(); handleClickAdvance(); }, {passive: false});
+    }
+
+    // Extra: disable context menu
+    window.addEventListener('contextmenu', e => e.preventDefault());
+  </script>
+</body>
+</html>
